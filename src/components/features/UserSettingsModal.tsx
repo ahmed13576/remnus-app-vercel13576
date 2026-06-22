@@ -1,0 +1,518 @@
+﻿'use client';
+import { useState, useEffect, useRef } from 'react';
+import { useTranslations, useLocale } from 'next-intl';
+import { useRouter } from 'next/navigation';
+import { X, User, Download, HardDrive, Crown, SlidersHorizontal, Camera, Loader2 } from 'lucide-react';
+import ImportTab from './workspace-settings/ImportTab';
+import { getCurrentUserStorageBytes } from '@/lib/actions/workspace';
+import { updateMyProfile } from '@/lib/actions/auth';
+import {
+  setEditorFontSize, setSidebarDensity, setDefaultPageWidth, setTheme,
+  type EditorFontSize, type SidebarDensity, type DefaultPageWidth,
+} from '@/lib/actions/preferences';
+import { APP_THEMES } from '@/lib/themes';
+import type { AppTheme } from '@/lib/themes';
+import { setLocale } from '@/lib/actions/locale';
+
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+// ── Preference row ─────────────────────────────────────────────────────────────
+
+function PrefRow<T extends string>({
+  label, hint, options, value, onChange, wrap = false,
+}: {
+  label: string;
+  hint?: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  wrap?: boolean;
+}) {
+  return (
+    <div className={`py-4 border-b border-neutral-800 last:border-b-0 ${wrap ? '' : 'flex items-start justify-between gap-6'}`}>
+      <div className={`min-w-0 ${wrap ? 'mb-3' : ''}`}>
+        <p className="text-sm font-medium text-neutral-200">{label}</p>
+        {hint && <p className="text-[11px] text-neutral-500 mt-0.5">{hint}</p>}
+      </div>
+      <div className={wrap ? 'flex flex-wrap gap-1.5' : 'flex gap-1 shrink-0'}>
+        {options.map(opt => (
+          <button
+            key={opt.value}
+            onClick={() => onChange(opt.value)}
+            className={`px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+              value === opt.value
+                ? 'bg-neutral-700 border-neutral-600 text-neutral-100'
+                : 'bg-transparent border-neutral-800 text-neutral-500 hover:border-neutral-600 hover:text-neutral-300'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Theme picker ──────────────────────────────────────────────────────────────
+
+function ThemePicker({ value, onChange }: { value: AppTheme; onChange: (v: AppTheme) => void }) {
+  const t = useTranslations('UserSettings');
+  return (
+    <div className="py-4 border-b border-neutral-800">
+      <div className="mb-3">
+        <p className="text-sm font-medium text-neutral-200">{t('prefTheme')}</p>
+        <p className="text-[11px] text-neutral-500 mt-0.5">{t('prefThemeHint')}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {APP_THEMES.map(theme => (
+          <button
+            key={theme.value}
+            onClick={() => onChange(theme.value)}
+            title={theme.label}
+            className={`group flex flex-col items-center gap-1.5 cursor-pointer transition-opacity ${
+              value === theme.value ? 'opacity-100' : 'opacity-60 hover:opacity-90'
+            }`}
+          >
+            {/* Swatch strip — extra outline ensures visibility on light and dark bg */}
+            <div
+              className={`flex h-8 w-16 overflow-hidden border transition-all ${
+                value === theme.value
+                  ? 'border-blue-500 ring-1 ring-blue-500/50'
+                  : 'border-neutral-700 group-hover:border-neutral-500'
+              }`}
+              style={theme.dark ? undefined : { outline: '1px solid #d1d5db', outlineOffset: '-1px' }}
+            >
+              {theme.swatches.map((color, i) => (
+                <div key={i} className="flex-1 h-full" style={{ background: color }} />
+              ))}
+            </div>
+            <span className={`text-[10px] font-medium leading-none ${
+              value === theme.value ? 'text-neutral-100' : 'text-neutral-500'
+            }`}>
+              {theme.label}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Locale names ───────────────────────────────────────────────────────────────
+
+const LOCALE_OPTIONS = [
+  { value: 'en', label: 'English' },
+  { value: 'tr', label: 'Türkçe' },
+  { value: 'de', label: 'Deutsch' },
+  { value: 'fr', label: 'Français' },
+  { value: 'es', label: 'Español' },
+  { value: 'hi', label: 'हिन्दी' },
+] as const;
+
+// ── Main component ─────────────────────────────────────────────────────────────
+
+interface CurrentUser {
+  id: string;
+  name?: string | null;
+  email?: string | null;
+  image?: string | null;
+  role?: string | null;
+}
+
+interface UserSettingsModalProps {
+  currentUser: CurrentUser;
+  onClose: () => void;
+}
+
+type Tab = 'account' | 'preferences' | 'import';
+
+// ── Editable profile (avatar + display name) ────────────────────────────────────
+
+function ProfileSection({ currentUser }: { currentUser: CurrentUser }) {
+  const t = useTranslations('UserSettings');
+  const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const [image, setImage] = useState<string | null>(currentUser.image ?? null);
+  const [name, setName] = useState(currentUser.name ?? '');
+  const [uploading, setUploading] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
+  const [err, setErr] = useState('');
+
+  const initials = (name || currentUser.email || 'U').trim().charAt(0).toUpperCase();
+  const nameTrim = name.trim();
+  const nameChanged = nameTrim.length > 0 && nameTrim !== (currentUser.name ?? '').trim();
+
+  async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr('');
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('kind', 'icon');
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || t('profileUploadError'));
+      await updateMyProfile({ image: data.url });
+      setImage(data.url);
+      setAvatarError(false);
+      router.refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t('profileUploadError'));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function onRemove() {
+    setErr('');
+    setUploading(true);
+    try {
+      await updateMyProfile({ image: null });
+      setImage(null);
+      router.refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t('profileUploadError'));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function onSaveName() {
+    if (!nameChanged || savingName) return;
+    setErr('');
+    setSavingName(true);
+    try {
+      await updateMyProfile({ name: nameTrim });
+      router.refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t('profileSaveError'));
+    } finally {
+      setSavingName(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Avatar + actions */}
+      <div className="flex items-center gap-4">
+        <div className="relative shrink-0 group">
+          {image && !avatarError ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={image}
+              alt={name || 'User'}
+              className="w-16 h-16 rounded-full object-cover"
+              onError={() => setAvatarError(true)}
+            />
+          ) : (
+            <div className="w-16 h-16 rounded-full bg-neutral-700 flex items-center justify-center text-2xl font-semibold text-neutral-200">
+              {initials}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+            aria-label={t('profileUpload')}
+            className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 disabled:opacity-100 transition-opacity flex items-center justify-center text-white cursor-pointer"
+          >
+            {uploading ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />}
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPick} />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              className="text-xs font-medium px-3 py-1.5 border border-neutral-700 text-neutral-200 hover:bg-neutral-800 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {t('profileUpload')}
+            </button>
+            {image && (
+              <button
+                onClick={onRemove}
+                disabled={uploading}
+                className="text-xs font-medium px-3 py-1.5 border border-neutral-800 text-neutral-400 hover:text-red-400 hover:border-red-400/40 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {t('profileRemove')}
+              </button>
+            )}
+          </div>
+          <p className="text-[11px] text-neutral-500 mt-1.5">{t('profilePhotoHint')}</p>
+        </div>
+      </div>
+
+      {/* Display name */}
+      <div>
+        <label className="block text-[11px] font-semibold text-neutral-500 uppercase tracking-wider mb-1.5">
+          {t('profileName')}
+        </label>
+        <div className="flex gap-2">
+          <input
+            value={name}
+            onChange={e => setName(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') onSaveName(); }}
+            maxLength={80}
+            placeholder={t('profileNamePlaceholder')}
+            className="flex-1 min-w-0 bg-neutral-950 border border-neutral-700 rounded-md text-neutral-100 px-3 py-2 text-sm outline-none focus:border-blue-500/60 transition-colors"
+          />
+          <button
+            onClick={onSaveName}
+            disabled={!nameChanged || savingName}
+            className="shrink-0 text-xs font-semibold px-4 py-2 rounded-md bg-blue-500 hover:bg-blue-400 text-white disabled:opacity-40 disabled:hover:bg-blue-500 transition-colors cursor-pointer"
+          >
+            {savingName ? t('profileSaving') : t('profileSave')}
+          </button>
+        </div>
+      </div>
+
+      {/* Email (read-only) */}
+      {currentUser.email && (
+        <div>
+          <label className="block text-[11px] font-semibold text-neutral-500 uppercase tracking-wider mb-1.5">
+            {t('profileEmail')}
+          </label>
+          <p className="text-sm text-neutral-400 truncate">{currentUser.email}</p>
+        </div>
+      )}
+
+      {err && <p className="text-[11px] text-red-400">{err}</p>}
+    </div>
+  );
+}
+
+export default function UserSettingsModal({ currentUser, onClose }: UserSettingsModalProps) {
+  const t = useTranslations('UserSettings');
+  const router = useRouter();
+  const currentLocale = useLocale();
+
+  const [activeTab, setActiveTab] = useState<Tab>('account');
+  const [storageBytes, setStorageBytes] = useState<number | null>(null);
+
+  // Preference states — read from cookie-derived data attributes on <html>
+  const [locale, setLocaleState] = useState(currentLocale);
+  const [editorSize, setEditorSizeState] = useState<EditorFontSize>(() => {
+    if (typeof document === 'undefined') return 'md';
+    return (document.documentElement.dataset.editorSize as EditorFontSize) ?? 'md';
+  });
+  const [density, setDensityState] = useState<SidebarDensity>('comfortable');
+  const [defaultWidth, setDefaultWidthState] = useState<DefaultPageWidth>(() => {
+    if (typeof document === 'undefined') return 'narrow';
+    return (document.documentElement.dataset.defaultWidth as DefaultPageWidth) ?? 'narrow';
+  });
+  const [theme, setThemeState] = useState<AppTheme>(() => {
+    if (typeof document === 'undefined') return 'remnus';
+    return (document.documentElement.dataset.theme as AppTheme) ?? 'remnus';
+  });
+
+  useEffect(() => {
+    getCurrentUserStorageBytes().then(setStorageBytes).catch(() => setStorageBytes(0));
+  }, []);
+
+  // Apply editor size immediately via data attribute + refresh for SSR components
+  async function handleEditorSize(v: EditorFontSize) {
+    setEditorSizeState(v);
+    document.documentElement.dataset.editorSize = v;
+    await setEditorFontSize(v);
+  }
+
+  async function handleDensity(v: SidebarDensity) {
+    setDensityState(v);
+    await setSidebarDensity(v);
+    router.refresh();
+  }
+
+  async function handleDefaultWidth(v: DefaultPageWidth) {
+    setDefaultWidthState(v);
+    document.documentElement.dataset.defaultWidth = v;
+    await setDefaultPageWidth(v);
+  }
+
+  async function handleLocale(v: string) {
+    setLocaleState(v);
+    await setLocale(v);
+    router.refresh();
+  }
+
+  async function handleTheme(v: AppTheme) {
+    setThemeState(v);
+    document.documentElement.dataset.theme = v;
+    await setTheme(v);
+  }
+
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    { id: 'account', label: t('tabAccount'), icon: <User size={13} /> },
+    { id: 'preferences', label: t('tabPreferences'), icon: <SlidersHorizontal size={13} /> },
+    { id: 'import', label: t('tabImport'), icon: <Download size={13} /> },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-full sm:max-w-2xl bg-neutral-850 border border-neutral-800 rounded-lg modal-shadow flex flex-col overflow-hidden animate-scale-in"
+        onClick={(e) => e.stopPropagation()}
+        style={{ maxHeight: '92vh', minHeight: 'min(480px, 85vh)' }}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-800 bg-neutral-900/30 shrink-0">
+          <span className="text-sm font-semibold text-neutral-100 shrink-0">{t('title')}</span>
+          <button
+            onClick={onClose}
+            className="p-1 text-neutral-500 hover:text-neutral-200 transition-colors rounded hover:bg-neutral-800 cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Mobile tab strip */}
+        <div className="flex sm:hidden border-b border-neutral-800 bg-neutral-900/50 shrink-0 overflow-x-auto scrollbar-none">
+          {tabs.map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-1.5 px-4 py-3 text-xs whitespace-nowrap border-b-2 transition-colors cursor-pointer shrink-0 ${
+                activeTab === tab.id
+                  ? 'border-blue-500 text-neutral-100 font-medium'
+                  : 'border-transparent text-neutral-500 hover:text-neutral-300'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Body: left nav + content */}
+        <div className="flex flex-1 min-h-0 overflow-hidden">
+
+          {/* Desktop left nav */}
+          <div className="hidden sm:flex w-44 shrink-0 border-r border-neutral-800 flex-col bg-neutral-900/50">
+            <nav className="flex-1 p-2 space-y-0.5 pt-3">
+              {tabs.map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs transition-colors cursor-pointer rounded ${
+                    activeTab === tab.id
+                      ? 'bg-neutral-800 text-neutral-100 font-medium'
+                      : 'text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800/60'
+                  }`}
+                >
+                  {tab.icon}
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          {/* Tab content */}
+          <div key={activeTab} className="flex-1 overflow-y-auto p-4 sm:p-6 animate-tab-fade">
+
+          {/* Account */}
+          {activeTab === 'account' && (
+              <div className="space-y-6">
+                <ProfileSection currentUser={currentUser} />
+
+                <div className="border-t border-neutral-800 pt-5 space-y-4">
+                  <p className="text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">{t('planTitle')}</p>
+                  <div className="flex items-center justify-between py-3 border-b border-neutral-800">
+                    <div className="flex items-center gap-2.5">
+                      <Crown size={14} className="text-amber-400 shrink-0" />
+                      <div>
+                        <p className="text-xs font-semibold text-neutral-200">{t('planFree')}</p>
+                        <p className="text-[11px] text-neutral-500 mt-0.5">{t('planFreeHint')}</p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 bg-neutral-800 text-neutral-500 border border-neutral-700 shrink-0">
+                      {t('planCurrentBadge')}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] font-semibold text-neutral-500 uppercase tracking-wider pt-1">{t('storageTitle')}</p>
+                  <div className="flex items-center gap-3 py-3 border-b border-neutral-800">
+                    <HardDrive size={14} className="text-neutral-500 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs text-neutral-300">
+                        {storageBytes === null
+                          ? t('storageLoading')
+                          : t('storageUsed', { size: formatBytes(storageBytes) })}
+                      </p>
+                      <p className="text-[11px] text-neutral-600 mt-0.5">{t('storageHint')}</p>
+                    </div>
+                  </div>
+                </div>
+          </div>
+          )}
+
+          {/* Preferences */}
+          {activeTab === 'preferences' && (
+            <div>
+              <ThemePicker value={theme} onChange={handleTheme} />
+              <PrefRow
+                label={t('prefLanguage')}
+                hint={t('prefLanguageHint')}
+                options={LOCALE_OPTIONS.map(l => ({ value: l.value, label: l.label }))}
+                value={locale}
+                onChange={handleLocale}
+                wrap
+              />
+              <PrefRow
+                label={t('prefEditorSize')}
+                hint={t('prefEditorSizeHint')}
+                options={[
+                  { value: 'sm', label: t('prefSizeSmall') },
+                  { value: 'md', label: t('prefSizeMedium') },
+                  { value: 'lg', label: t('prefSizeLarge') },
+                ]}
+                value={editorSize}
+                onChange={handleEditorSize}
+              />
+              <PrefRow
+                label={t('prefSidebarDensity')}
+                hint={t('prefSidebarDensityHint')}
+                options={[
+                  { value: 'compact', label: t('prefDensityCompact') },
+                  { value: 'comfortable', label: t('prefDensityComfortable') },
+                ]}
+                value={density}
+                onChange={handleDensity}
+              />
+              <PrefRow
+                label={t('prefDefaultWidth')}
+                hint={t('prefDefaultWidthHint')}
+                options={[
+                  { value: 'narrow', label: t('prefWidthNarrow') },
+                  { value: 'wide', label: t('prefWidthWide') },
+                  { value: 'full', label: t('prefWidthFull') },
+                ]}
+                value={defaultWidth}
+                onChange={handleDefaultWidth}
+              />
+            </div>
+          )}
+
+          {/* Import */}
+          {activeTab === 'import' && (
+            <ImportTab workspaceId="" />
+          )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,495 @@
+'use server';
+import { db } from '@/db';
+import {
+  users, accounts, userSessions, workspaceMembers, workspaces, workspaceItems, uploadedAssets, subscriptions,
+  agentTokens, oauthAccessTokens, agentActivity, databases, pages,
+} from '@/db/schema';
+import { eq, ne, and, inArray, asc, desc, isNull, sql } from 'drizzle-orm';
+import { getCurrentUser } from '@/lib/auth/session';
+import { getTranslations } from 'next-intl/server';
+import { isPlanTier, type PlanTier } from '@/lib/billing/plans';
+
+async function assertAdmin() {
+  const user = await getCurrentUser();
+  if (user.role !== 'admin') {
+    const t = await getTranslations('Errors');
+    throw new Error(t('adminRequired'));
+  }
+  return user;
+}
+
+export type PerUserActivity = {
+  totalSeconds: number;
+  sessionCount: number;
+  lastActive: number | null; // epoch ms
+  storageBytes: number;
+  mcpCalls: number; // MCP tool calls across the user's workspaces
+};
+
+export type EngagementOverview = {
+  totalSeconds: number;
+  sessionCount: number;
+  avgSessionSeconds: number;
+  dau: number;
+  wau: number;
+  mau: number;
+  newThisWeek: number;
+  newThisMonth: number;
+  signupTrend: { date: string; count: number }[]; // last 30 days, oldest → newest
+  perUser: Record<string, PerUserActivity>;
+  // Demo is excluded from every metric above. These surface it separately:
+  demoActiveSessions: number; // distinct demo users active in the last 15 min
+  demoTotal: number;          // current ephemeral demo accounts (≈ last 6h)
+};
+
+const DAY = 24 * 60 * 60;
+
+// Timestamp columns are stored as integer Unix seconds, but the createdAt
+// gotcha (see AGENTS.md) means some legacy rows hold a CURRENT_TIMESTAMP text
+// value instead. Normalize both forms to epoch ms, returning null when invalid
+// so callers never feed NaN into new Date().toISOString().
+function toEpochMs(val: unknown): number | null {
+  if (val == null) return null;
+  if (typeof val === 'number') {
+    if (!isFinite(val)) return null;
+    return val < 1e12 ? val * 1000 : val; // seconds vs already-ms heuristic
+  }
+  const d = new Date(val as string);
+  return isNaN(d.getTime()) ? null : d.getTime();
+}
+
+export async function getEngagementOverview(): Promise<EngagementOverview> {
+  await assertAdmin();
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const dayCut = nowSec - DAY;
+  const weekCut = nowSec - 7 * DAY;
+  const monthCut = nowSec - 30 * DAY;
+
+  const [signups] = await db
+    .select({
+      week: sql<number>`count(case when ${users.createdAt} >= ${weekCut} then 1 end)`,
+      month: sql<number>`count(case when ${users.createdAt} >= ${monthCut} then 1 end)`,
+    })
+    .from(users)
+    .where(ne(users.role, 'demo'));
+
+  const [agg] = await db
+    .select({
+      totalSeconds: sql<number>`coalesce(sum(${userSessions.durationSeconds}), 0)`,
+      sessionCount: sql<number>`cast(count(*) as int)`,
+    })
+    .from(userSessions)
+    .innerJoin(users, eq(userSessions.userId, users.id))
+    .where(ne(users.role, 'demo'));
+
+  const [active] = await db
+    .select({
+      dau: sql<number>`count(distinct case when ${userSessions.lastSeenAt} >= ${dayCut} then ${userSessions.userId} end)`,
+      wau: sql<number>`count(distinct case when ${userSessions.lastSeenAt} >= ${weekCut} then ${userSessions.userId} end)`,
+      mau: sql<number>`count(distinct case when ${userSessions.lastSeenAt} >= ${monthCut} then ${userSessions.userId} end)`,
+    })
+    .from(userSessions)
+    .innerJoin(users, eq(userSessions.userId, users.id))
+    .where(ne(users.role, 'demo'));
+
+  const perUserRows = await db
+    .select({
+      userId: userSessions.userId,
+      totalSeconds: sql<number>`coalesce(sum(${userSessions.durationSeconds}), 0)`,
+      sessionCount: sql<number>`cast(count(*) as int)`,
+      lastSeen: sql<number>`max(${userSessions.lastSeenAt})`,
+    })
+    .from(userSessions)
+    .innerJoin(users, eq(userSessions.userId, users.id))
+    .where(ne(users.role, 'demo'))
+    .groupBy(userSessions.userId);
+
+  // Storage per user (uploaders) — independent of whether they have sessions.
+  const storageRows = await db
+    .select({ userId: uploadedAssets.userId, total: sql<number>`coalesce(sum(${uploadedAssets.bytes}), 0)` })
+    .from(uploadedAssets)
+    .innerJoin(users, eq(uploadedAssets.userId, users.id))
+    .where(ne(users.role, 'demo'))
+    .groupBy(uploadedAssets.userId);
+  const storageByUser: Record<string, number> = {};
+  for (const r of storageRows) storageByUser[r.userId] = Number(r.total ?? 0);
+
+  // MCP tool calls — logged per workspace, so count per workspace then attribute
+  // to each (non-demo) member, mirroring getUserDetail's "calls across the user's
+  // workspaces" definition.
+  const callsByWsRows = await db
+    .select({ workspaceId: agentActivity.workspaceId, c: sql<number>`cast(count(*) as int)` })
+    .from(agentActivity)
+    .groupBy(agentActivity.workspaceId);
+  const callsByWs: Record<string, number> = {};
+  for (const r of callsByWsRows) callsByWs[r.workspaceId] = Number(r.c ?? 0);
+
+  const memberRows = await db
+    .select({ userId: workspaceMembers.userId, workspaceId: workspaceMembers.workspaceId })
+    .from(workspaceMembers)
+    .innerJoin(users, eq(workspaceMembers.userId, users.id))
+    .where(ne(users.role, 'demo'));
+  const mcpCallsByUser: Record<string, number> = {};
+  for (const m of memberRows) {
+    const c = callsByWs[m.workspaceId] ?? 0;
+    if (c) mcpCallsByUser[m.userId] = (mcpCallsByUser[m.userId] ?? 0) + c;
+  }
+
+  const perUser: Record<string, PerUserActivity> = {};
+  const ensure = (userId: string): PerUserActivity =>
+    (perUser[userId] ??= { totalSeconds: 0, sessionCount: 0, lastActive: null, storageBytes: 0, mcpCalls: 0 });
+
+  for (const r of perUserRows) {
+    const e = ensure(r.userId);
+    e.totalSeconds = r.totalSeconds;
+    e.sessionCount = r.sessionCount;
+    e.lastActive = toEpochMs(r.lastSeen);
+  }
+  // Include users who uploaded / made MCP calls but have no sessions yet.
+  for (const [userId, bytes] of Object.entries(storageByUser)) ensure(userId).storageBytes = bytes;
+  for (const [userId, calls] of Object.entries(mcpCallsByUser)) ensure(userId).mcpCalls = calls;
+
+  // Acquisition trend: signups per day over the last 30 days, bucketed in JS.
+  const signupRows = await db
+    .select({ createdAt: sql<number>`${users.createdAt}` })
+    .from(users)
+    .where(and(sql`${users.createdAt} >= ${monthCut}`, ne(users.role, 'demo')));
+
+  const buckets = new Map<string, number>();
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date((nowSec - i * DAY) * 1000);
+    buckets.set(d.toISOString().slice(0, 10), 0);
+  }
+  for (const row of signupRows) {
+    const ms = toEpochMs(row.createdAt);
+    if (ms == null) continue;
+    const key = new Date(ms).toISOString().slice(0, 10);
+    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
+  }
+  const signupTrend = [...buckets.entries()].map(([date, count]) => ({ date, count }));
+
+  // Demo activity — deliberately kept OUT of every metric above; reported on its own.
+  const demoActiveCut = nowSec - 15 * 60; // "active" = a heartbeat in the last 15 min
+  const [demoActive] = await db
+    .select({ count: sql<number>`count(distinct ${userSessions.userId})` })
+    .from(userSessions)
+    .innerJoin(users, eq(userSessions.userId, users.id))
+    .where(and(eq(users.role, 'demo'), sql`${userSessions.lastSeenAt} >= ${demoActiveCut}`));
+  const [demoCount] = await db
+    .select({ count: sql<number>`cast(count(*) as int)` })
+    .from(users)
+    .where(eq(users.role, 'demo'));
+
+  const sessionCount = agg?.sessionCount ?? 0;
+  const totalSeconds = agg?.totalSeconds ?? 0;
+
+  return {
+    totalSeconds,
+    sessionCount,
+    avgSessionSeconds: sessionCount > 0 ? Math.round(totalSeconds / sessionCount) : 0,
+    dau: active?.dau ?? 0,
+    wau: active?.wau ?? 0,
+    mau: active?.mau ?? 0,
+    newThisWeek: signups?.week ?? 0,
+    newThisMonth: signups?.month ?? 0,
+    signupTrend,
+    perUser,
+    demoActiveSessions: demoActive?.count ?? 0,
+    demoTotal: demoCount?.count ?? 0,
+  };
+}
+
+export type UserDetailWorkspace = {
+  id: string;
+  name: string;
+  role: string;
+  storageBytes: number; // total bytes uploaded into this workspace (all members)
+  items: { id: string; type: 'page' | 'database'; title: string; icon: string | null }[];
+};
+
+export type UserSubscription = {
+  tier: PlanTier;
+  status: string; // active | past_due | canceled
+  // 'stripe' = paid via Stripe (don't override manually); 'manual' = admin-activated;
+  // 'none' = no paid plan (implicit Free).
+  source: 'stripe' | 'manual' | 'none';
+  currentPeriodEnd: number | null; // epoch ms
+};
+
+export type UserContentStats = {
+  pages: number;      // standalone + page-type workspace items the user can see
+  databases: number;  // database-type workspace items
+  records: number;    // rows across those databases
+};
+
+export type AgentTokenSummary = {
+  id: string;
+  name: string;
+  agentName: string | null;
+  scope: string; // 'read' | 'write'
+  status: 'active' | 'revoked' | 'expired';
+  lastUsedAt: number | null; // epoch ms
+  createdAt: number | null;  // epoch ms
+};
+
+export type UserAgents = {
+  active: number;            // active PAT tokens + active OAuth connections
+  oauthActive: number;       // active (non-revoked) OAuth connections
+  calls: number;             // MCP tool calls logged across the user's workspaces
+  lastCall: number | null;   // epoch ms of the most recent call
+  tokens: AgentTokenSummary[]; // long-lived PAT tokens, newest first
+};
+
+export type UserDetail = {
+  account: {
+    id: string;
+    name: string | null;
+    email: string | null;
+    image: string | null;
+    role: string;
+    createdAt: number | null; // epoch ms
+    authType: 'google' | 'github' | 'email' | 'unknown';
+    ownedWorkspaces: number;  // workspaces where this user is owner
+  };
+  activity: PerUserActivity;
+  storageBytes: number; // total bytes this user has uploaded
+  content: UserContentStats;
+  agents: UserAgents;
+  subscription: UserSubscription;
+  workspaces: UserDetailWorkspace[];
+};
+
+export async function getUserDetail(userId: string): Promise<UserDetail> {
+  await assertAdmin();
+
+  const [u] = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      image: users.image,
+      role: users.role,
+      createdAt: sql<number>`${users.createdAt}`,
+      hasPassword: sql<number>`case when ${users.passwordHash} is not null then 1 else 0 end`,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!u) {
+    const t = await getTranslations('Errors');
+    throw new Error(t('userNotFound'));
+  }
+
+  const providerRows = await db
+    .select({ provider: accounts.provider })
+    .from(accounts)
+    .where(eq(accounts.userId, userId));
+  const providers = providerRows.map((p) => p.provider);
+  const authType = providers.includes('google')
+    ? ('google' as const)
+    : providers.includes('github')
+      ? ('github' as const)
+      : u.hasPassword
+        ? ('email' as const)
+        : ('unknown' as const);
+
+  const [act] = await db
+    .select({
+      totalSeconds: sql<number>`coalesce(sum(${userSessions.durationSeconds}), 0)`,
+      sessionCount: sql<number>`cast(count(*) as int)`,
+      lastSeen: sql<number>`max(${userSessions.lastSeenAt})`,
+    })
+    .from(userSessions)
+    .where(eq(userSessions.userId, userId));
+
+  // Workspaces the user belongs to, with their membership role.
+  const memberships = await db
+    .select({
+      workspaceId: workspaceMembers.workspaceId,
+      role: workspaceMembers.role,
+      name: workspaces.name,
+    })
+    .from(workspaceMembers)
+    .innerJoin(workspaces, eq(workspaceMembers.workspaceId, workspaces.id))
+    .where(eq(workspaceMembers.userId, userId));
+
+  const wsIds = memberships.map((m) => m.workspaceId);
+  const itemRows = wsIds.length
+    ? await db
+        .select({
+          id: workspaceItems.id,
+          workspaceId: workspaceItems.workspaceId,
+          type: workspaceItems.type,
+          title: workspaceItems.title,
+          icon: workspaceItems.icon,
+        })
+        .from(workspaceItems)
+        .where(inArray(workspaceItems.workspaceId, wsIds))
+        .orderBy(asc(workspaceItems.sortOrder), asc(workspaceItems.createdAt))
+    : [];
+
+  const itemsByWs = itemRows.reduce<Record<string, UserDetailWorkspace['items']>>((acc, it) => {
+    (acc[it.workspaceId] ??= []).push({ id: it.id, type: it.type, title: it.title, icon: it.icon });
+    return acc;
+  }, {});
+
+  // Storage: total uploaded by this user, and per-workspace totals (all members).
+  const [userStorage] = await db
+    .select({ total: sql<number>`coalesce(sum(${uploadedAssets.bytes}), 0)` })
+    .from(uploadedAssets)
+    .where(eq(uploadedAssets.userId, userId));
+
+  // Subscription / plan — belongs to the user as a billing owner. No row → implicit Free.
+  const [sub] = await db
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.ownerUserId, userId))
+    .limit(1);
+
+  const subTier: PlanTier = sub && isPlanTier(sub.tier) ? sub.tier : 'free';
+  const subscription: UserSubscription = {
+    tier: subTier,
+    status: sub?.status ?? 'active',
+    source: sub?.stripeSubscriptionId ? 'stripe' : subTier !== 'free' ? 'manual' : 'none',
+    currentPeriodEnd: sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd).getTime() : null,
+  };
+
+  const wsStorageRows = wsIds.length
+    ? await db
+        .select({ workspaceId: uploadedAssets.workspaceId, total: sql<number>`coalesce(sum(${uploadedAssets.bytes}), 0)` })
+        .from(uploadedAssets)
+        .where(inArray(uploadedAssets.workspaceId, wsIds))
+        .groupBy(uploadedAssets.workspaceId)
+    : [];
+  const storageByWs = wsStorageRows.reduce<Record<string, number>>((acc, r) => {
+    if (r.workspaceId) acc[r.workspaceId] = Number(r.total ?? 0);
+    return acc;
+  }, {});
+
+  const workspacesDetail: UserDetailWorkspace[] = memberships.map((m) => ({
+    id: m.workspaceId,
+    name: m.name,
+    role: m.role,
+    storageBytes: storageByWs[m.workspaceId] ?? 0,
+    items: itemsByWs[m.workspaceId] ?? [],
+  }));
+
+  const ownedWorkspaces = memberships.filter((m) => m.role === 'owner').length;
+
+  // ── Content stats — counted across the user's workspaces ──
+  const itemTypeRows = wsIds.length
+    ? await db
+        .select({ type: workspaceItems.type, c: sql<number>`cast(count(*) as int)` })
+        .from(workspaceItems)
+        .where(inArray(workspaceItems.workspaceId, wsIds))
+        .groupBy(workspaceItems.type)
+    : [];
+  let pageCount = 0;
+  let databaseCount = 0;
+  for (const r of itemTypeRows) {
+    if (r.type === 'database') databaseCount = Number(r.c);
+    else pageCount = Number(r.c);
+  }
+  const [recordAgg] = wsIds.length
+    ? await db
+        .select({ c: sql<number>`cast(count(*) as int)` })
+        .from(pages)
+        .innerJoin(databases, eq(pages.databaseId, databases.id))
+        .innerJoin(workspaceItems, eq(databases.itemId, workspaceItems.id))
+        .where(inArray(workspaceItems.workspaceId, wsIds))
+    : [{ c: 0 }];
+
+  // ── MCP agents — PAT tokens live in the user's workspaces; OAuth tokens are
+  // bound to the user. Activity is logged per workspace, so count across wsIds. ──
+  const nowMs = Date.now();
+  const patRows = wsIds.length
+    ? await db
+        .select({
+          id: agentTokens.id,
+          name: agentTokens.name,
+          agentName: agentTokens.agentName,
+          scope: agentTokens.scope,
+          createdAt: agentTokens.createdAt,
+          lastUsedAt: agentTokens.lastUsedAt,
+          expiresAt: agentTokens.expiresAt,
+          revokedAt: agentTokens.revokedAt,
+        })
+        .from(agentTokens)
+        .where(inArray(agentTokens.workspaceId, wsIds))
+        .orderBy(desc(agentTokens.createdAt))
+    : [];
+
+  const patTokens: AgentTokenSummary[] = patRows.map((r) => {
+    const expMs = r.expiresAt ? new Date(r.expiresAt).getTime() : null;
+    const status: AgentTokenSummary['status'] = r.revokedAt
+      ? 'revoked'
+      : expMs != null && expMs < nowMs
+        ? 'expired'
+        : 'active';
+    return {
+      id: r.id,
+      name: r.name,
+      agentName: r.agentName,
+      scope: r.scope,
+      status,
+      lastUsedAt: r.lastUsedAt ? new Date(r.lastUsedAt).getTime() : null,
+      createdAt: r.createdAt ? new Date(r.createdAt).getTime() : null,
+    };
+  });
+  const patActive = patTokens.filter((t) => t.status === 'active').length;
+
+  const [oauthAgg] = await db
+    .select({ c: sql<number>`cast(count(*) as int)` })
+    .from(oauthAccessTokens)
+    .where(and(eq(oauthAccessTokens.userId, userId), isNull(oauthAccessTokens.revokedAt)));
+  const oauthActive = Number(oauthAgg?.c ?? 0);
+
+  const [callAgg] = wsIds.length
+    ? await db
+        .select({
+          c: sql<number>`cast(count(*) as int)`,
+          last: sql<number>`max(${agentActivity.createdAt})`,
+        })
+        .from(agentActivity)
+        .where(inArray(agentActivity.workspaceId, wsIds))
+    : [{ c: 0, last: null }];
+
+  const agents: UserAgents = {
+    active: patActive + oauthActive,
+    oauthActive,
+    calls: Number(callAgg?.c ?? 0),
+    lastCall: toEpochMs(callAgg?.last),
+    tokens: patTokens,
+  };
+
+  return {
+    account: {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      image: u.image,
+      role: u.role,
+      createdAt: toEpochMs(u.createdAt),
+      authType,
+      ownedWorkspaces,
+    },
+    activity: {
+      totalSeconds: act?.totalSeconds ?? 0,
+      sessionCount: act?.sessionCount ?? 0,
+      lastActive: toEpochMs(act?.lastSeen),
+      storageBytes: Number(userStorage?.total ?? 0),
+      mcpCalls: agents.calls,
+    },
+    storageBytes: Number(userStorage?.total ?? 0),
+    content: {
+      pages: pageCount,
+      databases: databaseCount,
+      records: Number(recordAgg?.c ?? 0),
+    },
+    agents,
+    subscription,
+    workspaces: workspacesDetail,
+  };
+}

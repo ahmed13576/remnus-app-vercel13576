@@ -1,0 +1,994 @@
+@import "tailwindcss";
+
+:root {
+  --background: #d7dae0;
+  --foreground: #1d1f23;
+}
+
+@theme {
+  --font-sans: var(--font-onest);
+  --font-mono: var(--font-jetbrains-mono);
+
+  /* Neutral scale — Carbon Black → Alabaster Grey */
+  --color-neutral-50:  #d7dae0;   /* Alabaster Grey  — lightest text / muted labels  */
+  --color-neutral-100: #cccfd5;
+  --color-neutral-200: #c4c7cd;
+  --color-neutral-300: #b8bbbe;
+  --color-neutral-400: #a0a3aa;
+  --color-neutral-500: #80838a;
+  --color-neutral-600: #5d6069;
+  --color-neutral-700: #4a4d54;
+  --color-neutral-800: #383b41;   /* Gunmetal        — borders / dividers            */
+  --color-neutral-850: #171a1e;   /* content canvas                                  */
+  --color-neutral-900: #1d2025;   /* sidebar / card backgrounds                      */
+  --color-neutral-950: #111315;   /* Carbon Black     — main canvas background       */
+
+  /* Blue → Dusk Blue (#445c95) */
+  --color-blue-300: #7a94c5;
+  --color-blue-400: #5e75b0;
+  --color-blue-500: #445c95;
+  --color-blue-600: #3a4f82;
+
+  /* Red → Blushed Brick (#cd4d55) */
+  --color-red-400:  #cd4d55;
+  --color-red-500:  #b8424a;
+
+  /* Green → Moss Green (#7fc36d) */
+  --color-green-400: #7fc36d;
+  --color-green-500: #6aaa59;
+
+  /* Amber → Golden Chestnut (#cc7d45) */
+  --color-amber-400: #d9914d;
+  --color-amber-500: #cc7d45;
+
+  /* Landing-specific text tiers */
+  --color-dim:    #8a8f9a;  /* muted body text */
+  --color-dimmer: #5b6068;  /* captions / footnotes */
+
+  /* Accent variants */
+  --color-accent-strong: #5a78b8;  /* brighter Dusk Blue for serif accents & links */
+  --color-border-soft:   #2d3038;  /* subtle internal table-row dividers */
+
+  /* Select option swatches (chips, mini-UI tags) */
+  --color-opt-yellow: #d2b350;
+  --color-opt-teal:   #4cb5a8;
+  --color-opt-purple: #8a6dba;
+  --color-opt-pink:   #c66d99;
+
+  /* Serif accent font — loaded by layout.tsx */
+  --font-serif: var(--font-fraunces);
+
+  --animate-slide-in-right: slide-in-right 0.25s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  --animate-fade-in: fade-in 0.2s ease-out forwards;
+  --animate-scale-in: scale-in 0.2s ease-out backwards;
+
+  @keyframes slide-in-right {
+    from { transform: translateX(100%); }
+    to { transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes scale-in {
+    from { transform: scale(0.96); opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes tab-fade {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+}
+
+.animate-tab-fade {
+  animation: tab-fade 0.18s ease-out both;
+}
+
+/* Connect-flow step transition — gentle fade + slide-up so steps don't pop in. */
+.animate-step-in {
+  animation: step-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes step-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-step-in { animation: fade-in 0.15s ease-out both; }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1d1f23;
+    --foreground: #d7dae0;
+  }
+}
+
+/* ── Dracula ──────────────────────────────────────────────────────────────── */
+[data-theme="dracula"] {
+  --background: #13141b;
+  --foreground: #f8f8f2;
+  --color-neutral-950: #13141b;
+  --color-neutral-900: #1a1b24;
+  --color-neutral-850: #171820;
+  --color-neutral-800: #44475a;
+  --color-neutral-700: #565869;
+  --color-neutral-600: #6272a4;
+  --color-neutral-500: #7a8cb8;
+  --color-neutral-400: #a0aac8;
+  --color-neutral-300: #b8c0d8;
+  --color-neutral-200: #d0d8e8;
+  --color-neutral-100: #e4e8f4;
+  --color-neutral-50:  #f8f8f2;
+  --color-blue-300: #c9a8fa;
+  --color-blue-400: #a77ef7;
+  --color-blue-500: #bd93f9;
+  --color-blue-600: #9d6df5;
+  --color-red-400:  #ff5555;
+  --color-red-500:  #e04444;
+  --color-green-400: #50fa7b;
+  --color-green-500: #3de668;
+  --color-amber-400: #ffb86c;
+  --color-amber-500: #f5a84c;
+  --color-dim:    #6272a4;
+  --color-dimmer: #44475a;
+}
+
+/* ── Tokyo Night ──────────────────────────────────────────────────────────── */
+[data-theme="tokyo-night"] {
+  --background: #0e0f18;
+  --foreground: #c0caf5;
+  --color-neutral-950: #0e0f18;
+  --color-neutral-900: #131420;
+  --color-neutral-850: #11121a;
+  --color-neutral-800: #292e42;
+  --color-neutral-700: #363b54;
+  --color-neutral-600: #565f89;
+  --color-neutral-500: #737aa2;
+  --color-neutral-400: #9098c4;
+  --color-neutral-300: #a9b1d6;
+  --color-neutral-200: #c0caf5;
+  --color-neutral-100: #cdd6f4;
+  --color-neutral-50:  #c0caf5;
+  --color-blue-300: #9ab7f7;
+  --color-blue-400: #8aabf5;
+  --color-blue-500: #7aa2f7;
+  --color-blue-600: #6a92e7;
+  --color-red-400:  #f7768e;
+  --color-red-500:  #e05a72;
+  --color-green-400: #9ece6a;
+  --color-green-500: #88ba52;
+  --color-amber-400: #ff9e64;
+  --color-amber-500: #e88a4e;
+  --color-dim:    #565f89;
+  --color-dimmer: #363b54;
+}
+
+/* ── Nord ─────────────────────────────────────────────────────────────────── */
+[data-theme="nord"] {
+  --background: #181c22;
+  --foreground: #eceff4;
+  --color-neutral-950: #181c22;
+  --color-neutral-900: #1e2229;
+  --color-neutral-850: #1b1f26;
+  --color-neutral-800: #3b4252;
+  --color-neutral-700: #434c5e;
+  --color-neutral-600: #4c566a;
+  --color-neutral-500: #7a8599;
+  --color-neutral-400: #929db1;
+  --color-neutral-300: #aab4c4;
+  --color-neutral-200: #c8cdd8;
+  --color-neutral-100: #d8dee9;
+  --color-neutral-50:  #eceff4;
+  --color-blue-300: #9dbfe0;
+  --color-blue-400: #82aecc;
+  --color-blue-500: #88c0d0;
+  --color-blue-600: #7ab2c4;
+  --color-red-400:  #bf616a;
+  --color-red-500:  #a8545c;
+  --color-green-400: #a3be8c;
+  --color-green-500: #8faa78;
+  --color-amber-400: #ebcb8b;
+  --color-amber-500: #d4b870;
+  --color-dim:    #4c566a;
+  --color-dimmer: #434c5e;
+}
+
+/* ── Catppuccin (clean light) ─────────────────────────────────────────────── */
+[data-theme="catppuccin"] {
+  --background: #ffffff;
+  --foreground: #111827;
+  --color-neutral-950: #edf2f7;   /* body frame       */
+  --color-neutral-900: #f7f8fa;   /* sidebar          */
+  --color-neutral-850: #ffffff;   /* content canvas   */
+  --color-neutral-800: #e2e8f0;   /* borders          */
+  --color-neutral-700: #d1d8e3;   /* hover bg         */
+  --color-neutral-600: #64748b;   /* muted text / icons — clearly readable */
+  --color-neutral-500: #94a3b8;   /* placeholder / very muted */
+  --color-neutral-400: #7b8fa6;   /* secondary muted  */
+  --color-neutral-300: #5a6a7e;   /* secondary text   */
+  --color-neutral-200: #374151;   /* body text        */
+  --color-neutral-100: #1f2937;   /* subheadings      */
+  --color-neutral-50:  #111827;   /* primary text     */
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #2563eb;
+  --color-blue-600: #1d4ed8;
+  --color-red-400:  #dc2626;
+  --color-red-500:  #b91c1c;
+  --color-green-400: #16a34a;
+  --color-green-500: #15803d;
+  --color-amber-400: #d97706;
+  --color-amber-500: #b45309;
+  --color-dim:    #64748b;
+  --color-dimmer: #94a3b8;
+  --color-border-soft:   #e2e8f0;
+  --color-accent-strong: #2563eb;
+
+  /* select/multi-select chip colors — soft tints for light bg */
+  --chip-default-bg:    #f1f5f9; --chip-default-text: #475569; --chip-default-dot: #94a3b8; --chip-default-group: rgba(148,163,184,0.12);
+  --chip-red-bg:        #fee2e2; --chip-red-text:     #991b1b; --chip-red-dot:     #dc2626; --chip-red-group:     rgba(220,38,38,0.08);
+  --chip-orange-bg:     #ffedd5; --chip-orange-text:  #9a3412; --chip-orange-dot:  #ea580c; --chip-orange-group:  rgba(234,88,12,0.08);
+  --chip-yellow-bg:     #fef9c3; --chip-yellow-text:  #854d0e; --chip-yellow-dot:  #ca8a04; --chip-yellow-group:  rgba(202,138,4,0.08);
+  --chip-green-bg:      #dcfce7; --chip-green-text:   #14532d; --chip-green-dot:   #16a34a; --chip-green-group:   rgba(22,163,74,0.08);
+  --chip-teal-bg:       #ccfbf1; --chip-teal-text:    #134e4a; --chip-teal-dot:    #0d9488; --chip-teal-group:    rgba(13,148,136,0.08);
+  --chip-blue-bg:       #dbeafe; --chip-blue-text:    #1e3a8a; --chip-blue-dot:    #2563eb; --chip-blue-group:    rgba(37,99,235,0.08);
+  --chip-purple-bg:     #ede9fe; --chip-purple-text:  #4c1d95; --chip-purple-dot:  #7c3aed; --chip-purple-group:  rgba(124,58,237,0.08);
+  --chip-pink-bg:       #fce7f3; --chip-pink-text:    #831843; --chip-pink-dot:    #db2777; --chip-pink-group:    rgba(219,39,119,0.08);
+}
+
+[data-theme="catppuccin"] ::-webkit-scrollbar-track { background: #edf2f7; }
+[data-theme="catppuccin"] ::-webkit-scrollbar-thumb { background: #c1cad6; border-radius: 4px; }
+[data-theme="catppuccin"] ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* ── Landing pricing: featured ("most popular") card ──────────────────────────
+   Dark-first design used a hardcoded dark gradient base; on the light theme that
+   left dark text on a dark card (unreadable). Base is theme-aware now. */
+.pricing-card-featured {
+  background: linear-gradient(160deg, rgba(68,92,149,0.14) 0%, rgba(28,30,38,1) 55%);
+}
+[data-theme="catppuccin"] .pricing-card-featured {
+  background: linear-gradient(160deg, rgba(68,92,149,0.12) 0%, var(--color-neutral-850) 55%);
+}
+
+/* ── Landing hero: hover dim over the workspace screenshot ─────────────────────
+   Dark wash on dark themes; light wash on catppuccin so it doesn't muddy the
+   bright screenshot — keeps the "Try the demo" button popping in both. */
+.hero-hover-dim {
+  background: radial-gradient(ellipse 65% 55% at 50% 50%, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.12) 60%, transparent 100%);
+}
+[data-theme="catppuccin"] .hero-hover-dim {
+  background: radial-gradient(ellipse 65% 55% at 50% 50%, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.22) 60%, transparent 100%);
+}
+
+/* ── Modal shadow utility — theme-aware ───────────────────────────────────── */
+.modal-shadow { box-shadow: 0 0 50px -12px rgba(0,0,0,0.8); }
+[data-theme="catppuccin"] .modal-shadow {
+  box-shadow: 0 8px 32px -4px rgba(76, 79, 105, 0.14), 0 2px 8px -2px rgba(76, 79, 105, 0.08);
+}
+@media (min-width: 640px) {
+  .sm\:modal-shadow { box-shadow: 0 0 50px -12px rgba(0,0,0,0.8); }
+  [data-theme="catppuccin"] .sm\:modal-shadow {
+    box-shadow: 0 8px 32px -4px rgba(76, 79, 105, 0.14), 0 2px 8px -2px rgba(76, 79, 105, 0.08);
+  }
+}
+
+html {
+  font-feature-settings: 'cv11', 'ss01';
+  scroll-behavior: smooth;
+}
+
+/* Offset anchor targets so sticky nav doesn't cover them */
+section[id] {
+  scroll-margin-top: 84px;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Dark scrollbars — Chromium/Tauri WebView */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-neutral-900);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-neutral-700);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-neutral-600);
+}
+::-webkit-scrollbar-corner {
+  background: var(--color-neutral-900);
+}
+
+/* Firefox */
+* {
+  scrollbar-color: var(--color-neutral-700) var(--color-neutral-900);
+  scrollbar-width: thin;
+}
+
+/* Tab strip: fully hidden scrollbar (scrolled via chevrons). Overrides the
+   global thin-scrollbar defaults above for this element only. */
+.tabstrip-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.tabstrip-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+select,
+option,
+input,
+textarea,
+button {
+  font-family: inherit;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+code,
+kbd,
+pre,
+.font-mono {
+  font-feature-settings: 'zero', 'ss01';
+}
+
+/* Block Editor — ProseMirror content styles */
+.prose-editor {
+  color: var(--color-neutral-300);
+  line-height: 1.75;
+  caret-color: var(--color-neutral-300);
+}
+
+.prose-editor h1 {
+  position: relative;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 1.5rem 0 0.5rem;
+  color: white;
+  letter-spacing: -0.02em;
+}
+.prose-editor h2 {
+  position: relative;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.25rem 0 0.4rem;
+  color: white;
+  letter-spacing: -0.01em;
+}
+.prose-editor h3 {
+  position: relative;
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 1rem 0 0.35rem;
+  color: var(--color-neutral-100);
+}
+
+/* Heading collapse button — appears on heading hover, sits in the left gutter */
+.heading-collapse-btn {
+  position: absolute;
+  left: -22px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  color: var(--color-neutral-600);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.1s, color 0.1s, background 0.1s;
+  user-select: none;
+  /* sits above text but below modals */
+  z-index: 1;
+}
+
+.prose-editor h1:hover .heading-collapse-btn,
+.prose-editor h2:hover .heading-collapse-btn,
+.prose-editor h3:hover .heading-collapse-btn {
+  opacity: 1;
+}
+
+/* When a section is collapsed, keep its chevron visible without hover so it's
+   clear something is hidden underneath (the heading only enters the collapsed
+   set when it has content below it). */
+.heading-collapse-btn--collapsed {
+  opacity: 1;
+}
+
+.heading-collapse-btn:hover {
+  color: var(--color-neutral-300);
+  background: var(--color-neutral-800);
+}
+
+/* Touch / no-hover devices (phones, tablets): there is no hover and HTML5 drag
+   doesn't fire, so block actions move into a tap-driven "⋮" menu anchored to the
+   focused block (BlockDragHandle, coarse-pointer mode) — including collapse, so
+   the always-on heading chevron is dropped here. Give the editor a small left
+   gutter lane so the "⋮" button sits clear of the text. */
+@media (hover: none) {
+  .prose-editor {
+    padding-left: 1.5rem;
+  }
+  /* Collapse lives in the "⋮" menu on touch — hide the gutter chevron entirely
+     (even on hybrid hover+touch devices) so it can't show or steal taps. */
+  .heading-collapse-btn {
+    display: none;
+  }
+}
+
+/* Content nodes below a collapsed heading are hidden via ProseMirror decoration */
+.heading-collapsed-child {
+  display: none;
+}
+
+.prose-editor p {
+  margin: 0.3rem 0;
+}
+.prose-editor p:first-child {
+  margin-top: 0;
+}
+
+/* Marks inherit color so an explicit text color survives bold/italic/strike. */
+.prose-editor strong { color: inherit; font-weight: 600; }
+.prose-editor em { color: inherit; font-style: italic; }
+.prose-editor s { color: inherit; }
+.prose-editor a {
+  color: #8aa6ee;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, #8aa6ee 50%, transparent);
+  cursor: pointer;
+  transition: text-decoration-color 0.15s, color 0.15s;
+}
+.prose-editor a:hover {
+  color: #a6bdf5;
+  text-decoration-color: #8aa6ee;
+}
+/* Internal page/database links (href starts with "/") read as page references:
+   a small document glyph + slightly heavier weight, distinct from raw URLs. */
+.prose-editor a[href^="/"]:not([href^="//"]) {
+  font-weight: 500;
+}
+.prose-editor a[href^="/"]:not([href^="//"])::before {
+  content: '';
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.18em;
+  vertical-align: -0.14em;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%238aa6ee'%20stroke-width='2.2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M14%202H6a2%202%200%200%200-2%202v16a2%202%200%200%200%202%202h12a2%202%200%200%200%202-2V8z'/%3E%3Cpolyline%20points='14%202%2014%208%2020%208'/%3E%3C/svg%3E");
+}
+
+.prose-editor code:not(pre code) {
+  background: var(--color-neutral-800);
+  color: var(--color-neutral-200);
+  font-family: monospace;
+  font-size: 0.875em;
+  padding: 0.125em 0.35em;
+  border: 1px solid var(--color-neutral-700);
+}
+
+.prose-editor pre {
+  background: var(--color-neutral-900);
+  border: 1px solid var(--color-neutral-800);
+  border-radius: 8px;
+  padding: 1rem;
+  overflow-x: auto;
+  margin: 0.75rem 0;
+}
+.prose-editor pre code {
+  color: var(--color-neutral-300);
+  font-size: 0.875rem;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: monospace;
+}
+
+/* Collapsible code blocks (FencedCodeBlock React node view) */
+.prose-editor .code-block-view {
+  margin: 0.75rem 0;
+}
+.prose-editor .code-block-pre-wrap {
+  position: relative;
+}
+.prose-editor .code-block-pre-wrap pre {
+  margin: 0;
+}
+.prose-editor pre.code-block-collapsed {
+  max-height: 320px;
+  overflow: hidden;
+}
+
+/* Copy button — top-right of every code block, subtle until hovered */
+.prose-editor .code-block-copy {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: var(--color-neutral-400);
+  background: var(--color-neutral-850);
+  border: 1px solid var(--color-neutral-800);
+  border-radius: 7px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, background 0.15s, border-color 0.15s;
+}
+.prose-editor .code-block-pre-wrap:hover .code-block-copy,
+.prose-editor .code-block-copy:focus-visible {
+  opacity: 1;
+}
+.prose-editor .code-block-copy:hover {
+  color: var(--color-neutral-100);
+  background: var(--color-neutral-800);
+  border-color: var(--color-neutral-700);
+}
+/* Touch devices have no hover — keep the copy button discoverable. */
+@media (hover: none) {
+  .prose-editor .code-block-copy {
+    opacity: 0.55;
+  }
+}
+
+/* "Show more" — full-width gradient overlay fading the block out, label centered */
+.prose-editor .code-block-expand {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  height: 96px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 0.65rem;
+  border: none;
+  cursor: pointer;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(
+    to bottom,
+    rgba(33, 37, 43, 0) 0%,
+    rgba(33, 37, 43, 0.7) 45%,
+    var(--color-neutral-900) 100%
+  );
+}
+.prose-editor .code-block-expand-label,
+.prose-editor .code-block-collapse {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-neutral-300);
+  padding: 0.28rem 0.75rem;
+  border-radius: 9999px;
+  background: var(--color-neutral-800);
+  border: 1px solid var(--color-neutral-700);
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.prose-editor .code-block-expand:hover .code-block-expand-label {
+  color: var(--color-neutral-100);
+  background: var(--color-neutral-700);
+  border-color: var(--color-neutral-600);
+}
+
+/* "Show less" — centered pill below the expanded block */
+.prose-editor .code-block-collapse {
+  display: flex;
+  width: fit-content;
+  margin: 0.5rem auto 0;
+  cursor: pointer;
+}
+.prose-editor .code-block-collapse:hover {
+  color: var(--color-neutral-100);
+  background: var(--color-neutral-700);
+  border-color: var(--color-neutral-600);
+}
+
+.prose-editor ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin: 0.5rem 0;
+}
+.prose-editor ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin: 0.5rem 0;
+}
+.prose-editor li {
+  margin: 0.2rem 0;
+}
+.prose-editor li p {
+  margin: 0;
+}
+
+.prose-editor blockquote {
+  border-left: 3px solid var(--color-neutral-700);
+  padding-left: 1rem;
+  margin: 0.75rem 0;
+  color: var(--color-neutral-500);
+  font-style: italic;
+}
+
+.prose-editor hr {
+  border: none;
+  border-top: 1px solid var(--color-neutral-800);
+  margin: 1.5rem 0;
+}
+
+/* Block indentation — Tab/Shift-Tab nests blocks visually under the previous block */
+.prose-editor [data-indent='1'] { padding-left: 1.5rem; }
+.prose-editor [data-indent='2'] { padding-left: 3rem; }
+.prose-editor [data-indent='3'] { padding-left: 4.5rem; }
+.prose-editor [data-indent='4'] { padding-left: 6rem; }
+.prose-editor [data-indent='5'] { padding-left: 7.5rem; }
+.prose-editor [data-indent='6'] { padding-left: 9rem; }
+
+/* Placeholder text */
+.prose-editor p.is-editor-empty:first-child::before,
+.prose-editor .is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--color-neutral-700);
+  pointer-events: none;
+  height: 0;
+}
+
+/* Task list */
+.prose-editor ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.25rem;
+  margin: 0.5rem 0;
+}
+.prose-editor ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+}
+.prose-editor ul[data-type="taskList"] li > label {
+  margin-top: 0.22rem;
+  flex-shrink: 0;
+}
+.prose-editor ul[data-type="taskList"] li > label input[type="checkbox"] {
+  cursor: pointer;
+  width: 0.9rem;
+  height: 0.9rem;
+  accent-color: var(--color-neutral-500);
+}
+.prose-editor ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  color: var(--color-neutral-600);
+}
+.prose-editor ul[data-type="taskList"] li > div {
+  flex: 1;
+}
+.prose-editor ul[data-type="taskList"] li > div p {
+  margin: 0;
+}
+
+/* Table */
+.prose-editor table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.75rem 0;
+  table-layout: fixed;
+}
+.prose-editor table th,
+.prose-editor table td {
+  border: 1px solid var(--color-neutral-800);
+  padding: 0.35rem 0.65rem;
+  min-width: 80px;
+  vertical-align: top;
+  position: relative;
+}
+.prose-editor table th {
+  background: var(--color-neutral-900);
+  color: var(--color-neutral-200);
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-align: left;
+}
+.prose-editor table td {
+  color: var(--color-neutral-300);
+  background: transparent;
+}
+.prose-editor table td p,
+.prose-editor table th p {
+  margin: 0;
+}
+.prose-editor .selectedCell::after {
+  position: absolute;
+  content: "";
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--color-neutral-800);
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* Editor font size preferences */
+[data-editor-size="sm"] .prose-editor { font-size: 13px; line-height: 1.65; }
+[data-editor-size="md"] .prose-editor { font-size: 15px; line-height: 1.75; }
+[data-editor-size="lg"] .prose-editor { font-size: 17px; line-height: 1.8; }
+[data-editor-size="sm"] .prose-editor h1 { font-size: 1.9rem; }
+[data-editor-size="lg"] .prose-editor h1 { font-size: 2.6rem; }
+[data-editor-size="sm"] .prose-editor h2 { font-size: 1.3rem; }
+[data-editor-size="lg"] .prose-editor h2 { font-size: 1.7rem; }
+[data-editor-size="sm"] .prose-editor h3 { font-size: 1.1rem; }
+[data-editor-size="lg"] .prose-editor h3 { font-size: 1.3rem; }
+
+/* ProseMirror selection — NodeViews manage their own selected state visually;
+   suppress the rectangular outline entirely for all atom node views. */
+.prose-editor .ProseMirror-selectednode {
+  outline: none;
+}
+
+/* Block selection — Notion-style multi-block highlight */
+.prose-editor .block-selected {
+  background-color: rgba(68, 92, 149, 0.18);
+  border-radius: 8px;
+}
+/* List items need a small negative margin to cover the bullet area */
+.prose-editor li.block-selected {
+  background-color: rgba(68, 92, 149, 0.18);
+  border-radius: 8px;
+  margin-left: -0.25rem;
+  padding-left: 0.25rem;
+}
+/* Rubber-band (marquee) area selector — drawn on <body> in viewport coords */
+.block-marquee {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  background-color: rgba(68, 92, 149, 0.18);
+  border: 1px solid rgba(68, 92, 149, 0.55);
+  border-radius: 7px;
+}
+/* Suppress native text selection while the marquee is active */
+body.block-marquee-active,
+body.block-marquee-active * {
+  user-select: none !important;
+  cursor: default !important;
+}
+
+/* ─────────────────────────────────────────────────────────
+   Landing hero — "AI agent at work" animation.
+   Per-agent storyline: a 24s master loop hands the board to each
+   AI in turn (Claude → Cursor → Antigravity), 8s each. While an
+   agent is active its tile glows in its own brand colour and the
+   board runs a create → move → delete sequence in the same colour.
+
+   Colour mechanism: the active-agent colour is driven by the
+   animatable `color` property (hero-agent-tint, 24s) and every glow
+   reads `currentColor`. This is fully supported everywhere — no
+   @property / animated custom-property reliance.
+   ───────────────────────────────────────────────────────── */
+
+/* Master agent-colour cycle. Apply to any element whose glow should
+   follow the active agent; its visible text must set its own colour. */
+.hero-agent-tint {
+  animation: hero-agent-tint 24s linear infinite;
+}
+@keyframes hero-agent-tint {
+  0%,    31%  { color: #e0805c; } /* Claude      — clay (Anthropic)   */
+  34%,   64%  { color: #eceff5; } /* Cursor      — white (logo)       */
+  67%,   100% { color: #5e9bf6; } /* Antigravity — blue (Google)      */
+}
+
+/* AI tile glows in its own --tile-color during its 8s window (delay i*8s) */
+.hero-ai-tile {
+  animation: hero-ai-tile 24s ease-in-out infinite;
+}
+@keyframes hero-ai-tile {
+  0%, 30% {
+    border-color: var(--tile-color);
+    background: color-mix(in srgb, var(--tile-color) 14%, var(--color-neutral-900));
+    box-shadow: 0 0 0 1px var(--tile-color), 0 0 24px -6px var(--tile-color);
+  }
+  33%, 100% {
+    border-color: var(--color-neutral-800);
+    background: var(--color-neutral-900);
+    box-shadow: none;
+  }
+}
+/* Light theme: the full-strength colored ring + 24px glow reads as a harsh,
+   "garish" border on a white background. Soften the ring, trade the wide glow
+   for a tight tinted drop shadow, and give resting tiles a faint shadow for
+   definition (their border is nearly invisible on light bg). */
+[data-theme="catppuccin"] .hero-ai-tile {
+  animation-name: hero-ai-tile-light;
+}
+@keyframes hero-ai-tile-light {
+  0%, 30% {
+    border-color: color-mix(in srgb, var(--tile-color) 60%, transparent);
+    background: color-mix(in srgb, var(--tile-color) 7%, var(--color-neutral-900));
+    box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--tile-color) 55%, transparent);
+  }
+  33%, 100% {
+    border-color: var(--color-neutral-800);
+    background: var(--color-neutral-900);
+    box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+  }
+}
+
+/* Status dot turns the agent colour + breathes while its tile is active */
+.hero-ai-dot {
+  animation: hero-ai-dot 24s ease-in-out infinite;
+}
+@keyframes hero-ai-dot {
+  0%, 30% { transform: scale(1.5); background: var(--tile-color); box-shadow: 0 0 10px 1px var(--tile-color); }
+  33%, 100% { transform: scale(1); box-shadow: none; }
+}
+
+/* MCP bridge pill — label + glow follow the active agent colour */
+.hero-mcp-pill {
+  animation: hero-agent-tint 24s linear infinite, hero-mcp-pill 3.6s ease-in-out infinite;
+}
+@keyframes hero-mcp-pill {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 16px -2px currentColor; }
+}
+
+/* Command dot streaming down the AI → MCP connector */
+.hero-flow-dot {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 9999px;
+  background: currentColor;
+  box-shadow: 0 0 9px 1px currentColor;
+  animation: hero-agent-tint 24s linear infinite, hero-flow-dot 3.2s ease-in infinite;
+}
+@keyframes hero-flow-dot {
+  0% { transform: translateY(-2px); opacity: 0; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateY(30px); opacity: 0; }
+}
+
+/* "Agent editing" chip dot in the workspace topbar (tint comes from the
+   chip wrapper carrying .hero-agent-tint) */
+.hero-agent-chip-dot {
+  background: currentColor;
+  animation: hero-agent-chip-dot 1.8s ease-in-out infinite;
+}
+@keyframes hero-agent-chip-dot {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.3); }
+}
+
+/* Ambient ripple: existing cards softly light in the active agent colour.
+   The cards' own text/borders set explicit colours, so currentColor only
+   feeds the ripple glow + background tint. */
+.hero-card {
+  animation: hero-agent-tint 24s linear infinite, hero-card 24s ease-in-out infinite;
+  animation-delay: 0s, calc(var(--i) * 0.55s);
+  will-change: box-shadow;
+}
+@keyframes hero-card {
+  0%, 14%, 100% {
+    box-shadow: none;
+    background: var(--color-neutral-900);
+  }
+  6% {
+    box-shadow: 0 0 0 1px currentColor;
+    background: color-mix(in oklab, var(--color-neutral-900) 88%, currentColor);
+  }
+}
+
+/* ── Continuous agent storyline — ONE card, no per-agent reset ──
+   The agents work the same card in turn over the 24s loop:
+     • Claude (0–8s)      CREATES it in "In progress"
+     • Cursor (8–16s)     MOVES it to "Review"
+     • Antigravity (16–24s) EDITS it (wobble + pulse), then it resets
+   The card is stamped, bottom-right, with the icon of whichever agent
+   is currently working it, and tinted that agent's colour throughout. */
+.hero-story-card {
+  /* Anchored to a real 3rd slot inside the "In progress" column, so its
+     width + create position come straight from the layout (no guessing). */
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 20;
+  pointer-events: none;
+  border-radius: 4px;
+  background: var(--color-neutral-900);
+  border: 1px solid var(--color-neutral-800);
+  border-left: 2.5px solid currentColor;
+  opacity: 0;
+  animation: hero-agent-tint 24s linear infinite,
+             hero-story-move 24s ease-in-out infinite,
+             hero-story-glow 24s ease-in-out infinite;
+}
+/* Position: created in "In progress", slides exactly one column right into
+   "Review" (translateX(100%) == column width, +10px == the flex gap), then
+   resets. Vertical lift (-54px) lands it beside Review's card. */
+@keyframes hero-story-move {
+  0%        { opacity: 0; transform: translate(0, 4px) scale(0.6); }
+  3%        { opacity: 1; transform: translate(0, 0) scale(1); }                                    /* Claude creates */
+  31%       { opacity: 1; transform: translate(0, 0) scale(1); }
+  37%       { opacity: 1; transform: translate(calc(100% + 10px), -54px) scale(1.03) rotate(-2deg); } /* Cursor moves */
+  41%       { opacity: 1; transform: translate(calc(100% + 10px), -54px) scale(1) rotate(0deg); }
+  68%       { opacity: 1; transform: translate(calc(100% + 10px), -54px); }
+  70%       { opacity: 1; transform: translate(calc(100% + 12.5px), -54px); }                        /* Antigravity edit */
+  72%       { opacity: 1; transform: translate(calc(100% + 7.5px), -54px); }
+  74%       { opacity: 1; transform: translate(calc(100% + 10px), -54px); }
+  94%       { opacity: 1; transform: translate(calc(100% + 10px), -54px) scale(1); }
+  97%, 100% { opacity: 0; transform: translate(calc(100% + 10px), -54px) scale(0.6); }               /* reset */
+}
+/* Glow: a constant faint owner-ring + a brighter pulse at each operation */
+@keyframes hero-story-glow {
+  0%, 3%    { box-shadow: 0 12px 26px -10px rgba(0,0,0,0.6), 0 0 0 1px currentColor, 0 0 18px -3px currentColor; }
+  12%, 34%  { box-shadow: 0 12px 26px -10px rgba(0,0,0,0.55), 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
+  37%, 41%  { box-shadow: 0 12px 26px -10px rgba(0,0,0,0.6), 0 0 0 1px currentColor, 0 0 18px -3px currentColor; }
+  55%, 68%  { box-shadow: 0 12px 26px -10px rgba(0,0,0,0.55), 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
+  71%, 74%  { box-shadow: 0 12px 26px -10px rgba(0,0,0,0.6), 0 0 0 1.5px currentColor, 0 0 20px -2px currentColor; }
+  88%, 100% { box-shadow: 0 12px 26px -10px rgba(0,0,0,0.55), 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
+}
+
+/* Bottom-right agent stamp — only the currently-working agent shows
+   (delay i*8s shifts each icon's visible window into its phase). */
+.hero-story-icon {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: flex;
+  opacity: 0;
+  animation: hero-story-icon 24s ease-in-out infinite;
+}
+@keyframes hero-story-icon {
+  0%, 2%    { opacity: 0; transform: scale(0.6); }
+  6%, 30%   { opacity: 1; transform: scale(1); }
+  33%, 100% { opacity: 0; transform: scale(0.6); }
+}
+
+/* Action caption under the moving card — what the current agent is doing.
+   Low opacity, current agent's colour; one per phase (delay i*8s). */
+.hero-story-label {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 2px;
+  white-space: nowrap;
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: currentColor; /* inherits the card's animated agent colour */
+  opacity: 0;
+  animation: hero-story-label 24s ease-in-out infinite;
+}
+@keyframes hero-story-label {
+  0%, 2%    { opacity: 0; transform: translateY(-2px); }
+  8%, 28%   { opacity: 0.9; transform: translateY(0); }
+  31%, 100% { opacity: 0; transform: translateY(-2px); }
+}
+
